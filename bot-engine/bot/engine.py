@@ -574,18 +574,17 @@ class SymbolWorker(threading.Thread):
                     self.waiting_for_new_cross = True
                     self.reversal_pending_side = None
                     if is_ema_reversal_tp:
-                        self.strategy.reset_for_reversal()
-                        # Immediate opposite-side flip ONLY if slot is available on next tick
-                        # (expires within 60s; never sits queued waiting for other coins).
-                        self.reversal_pending_side = "SHORT" if close_side_label == "LONG" else "LONG"
-                        self._reversal_armed_ts = time.time()
-                        self.waiting_for_new_cross = False
+                        # Close position cleanly WITHOUT blind auto-flipping into chop!
+                        # Next entry must pass Auto Chop-Box Breakout + Fresh Cross + Cooldown.
+                        try:
+                            self.engine.set_reentry_cooldown(symbol, reason=f"exit: {reason}")
+                        except Exception as ce:
+                            logger.warning("Re-entry cooldown set failed: %s", ce)
+                        self.strategy.reset_cross_state()
                         self.engine._emit("log", {
                             "level": "info",
-                            "msg": (f"[{symbol}] 🔄 EMA55 REVERSAL exit processed. "
-                                    f"Position closed @ {pos.mark_price:.4f}. "
-                                    f"Re-entering {self.reversal_pending_side} on next tick if the "
-                                    f"opposite signal is still active.")
+                            "msg": (f"[{symbol}] 🛡️ EMA55 REVERSAL exit processed @ {pos.mark_price:.4f}. "
+                                    f"Auto-flip disabled to prevent chop ping-pong — waiting for next Chop-Box Breakout.")
                         })
                     else:
                         # ===== SAME-COIN RE-ENTRY COOLDOWN =====

@@ -3412,7 +3412,8 @@ footer a:hover {
 
 /* ============================================================
    UI/UX PRO ALIGNMENT & RESPONSIVE POLISH LAYER (Desktop + Mobile)
-   Design & layout only — zero engine/logic impact
+   Desktop multi-column rules are scoped to min-width so Chrome Mobile
+   never gets crushed into multi-column grids.
    ============================================================ */
 html,
 body {
@@ -3420,53 +3421,52 @@ body {
   overflow-x: hidden;
 }
 
-/* Crisp header & workspace bar alignment */
-.topbar {
-  min-height: 60px;
-}
-
-.topbar-actions {
-  flex-wrap: nowrap;
-}
-
-.workspace-nav {
-  position: sticky;
-  top: 60px;
-  z-index: 110;
-}
-
-/* Balanced Cockpit & Engine desktop grids */
-.terminal-grid {
-  grid-template-columns: 340px minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-
-.config-grid {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
-  gap: 18px;
-  align-items: start;
-}
-
+/* Desktop-only layout enhancements (>= 1161px) */
 @media (min-width: 1161px) {
+  .topbar {
+    min-height: 60px;
+  }
+
+  .workspace-nav {
+    position: sticky;
+    top: 60px;
+    z-index: 110;
+  }
+
+  .terminal-grid {
+    grid-template-columns: 340px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .config-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+    gap: 18px;
+    align-items: start;
+  }
+
   .config-grid .settings-card {
     position: sticky;
     top: 122px;
   }
+
+  .indicators-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .pos-tab-metrics-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .history-stats-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+  }
 }
 
-/* Uniform form rows, inputs & status badges */
-.form-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  align-items: end;
-}
-
-.form-row .form-group {
-  margin-bottom: 12px;
-}
-
+/* Uniform inputs & aligned preview badges */
 input[type="text"],
 input[type="number"],
 input[type="password"],
@@ -3477,7 +3477,7 @@ select {
   line-height: 1.3;
 }
 
-.form-group .badge {
+#slTpPreviewBadge {
   min-height: 42px;
   display: flex !important;
   align-items: center;
@@ -3486,7 +3486,6 @@ select {
   white-space: normal;
 }
 
-/* Uniform quick leverage button grid */
 .quick-leverage {
   display: grid !important;
   grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
@@ -3499,7 +3498,6 @@ select {
   justify-content: center;
 }
 
-/* Clean position rows & indicators alignment */
 .pos-row {
   display: flex;
   align-items: center;
@@ -3513,12 +3511,6 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
-.indicators-grid {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px;
-}
-
 .indicator {
   min-width: 0;
 }
@@ -3527,18 +3519,6 @@ select {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* Vault & Ledger KPI cards alignment */
-.pos-tab-metrics-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.history-stats-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
 }
 
 .pos-table td,
@@ -3553,6 +3533,12 @@ select {
 
 /* Tablet breakpoint (<= 1160px) */
 @media (max-width: 1160px) {
+  .terminal-grid,
+  .config-grid,
+  .pos-tab-main-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
   .indicators-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -3566,33 +3552,50 @@ select {
   }
 }
 
-/* Mobile Web breakpoint (<= 900px) — matches Mobile App Obsidian look */
+/* Mobile Web breakpoint (<= 900px) — Chrome Mobile clean single-column layout */
 @media (max-width: 900px) {
   .topbar {
-    min-height: 54px;
-    padding: 8px 12px !important;
+    min-height: 52px;
+    padding: 8px 10px !important;
+    gap: 6px !important;
   }
 
   .topbar-actions {
-    flex-wrap: nowrap;
-    gap: 6px;
+    gap: 5px !important;
+    flex-wrap: nowrap !important;
   }
 
   .mobile-quick-strip {
-    padding: 8px 12px !important;
+    padding: 8px 10px !important;
     gap: 8px !important;
     align-items: center !important;
     justify-content: space-between !important;
     background: #121214 !important;
     border-bottom: 1px solid #232326 !important;
+    flex-wrap: nowrap !important;
+  }
+
+  .mob-quick-coin {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .app-container {
-    padding: 12px 12px 28px !important;
+    padding: 10px 10px 28px !important;
   }
 
   .card {
     border-radius: 12px !important;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .config-grid,
+  .pos-tab-main-grid {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
   }
 
   .config-view-header,
@@ -3600,8 +3603,8 @@ select {
     display: flex !important;
     flex-direction: column !important;
     align-items: stretch !important;
-    gap: 12px !important;
-    margin-bottom: 14px !important;
+    gap: 10px !important;
+    margin-bottom: 12px !important;
   }
 
   .config-actions,
@@ -3616,20 +3619,26 @@ select {
   .history-header-actions .btn {
     width: 100% !important;
     justify-content: center !important;
-    padding: 10px 10px !important;
+    padding: 10px 8px !important;
+    font-size: 12px !important;
   }
 
   .mobile-bottom-nav {
     border-radius: 16px !important;
     bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
-    left: 10px !important;
-    right: 10px !important;
+    left: 8px !important;
+    right: 8px !important;
     padding: 6px 4px !important;
   }
 }
 
 /* Small Mobile breakpoint (<= 620px) */
 @media (max-width: 620px) {
+  .form-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px !important;
+  }
+
   .indicators-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 8px !important;
@@ -3649,14 +3658,14 @@ select {
     gap: 8px !important;
   }
 
-  /* Prevent iOS Safari auto-zoom on form focus */
+  /* Prevent mobile browser auto-zoom on input focus */
   input[type="text"],
   input[type="number"],
   input[type="password"],
   input[type="email"],
   select {
-    font-size: 16px !important;
-    min-height: 44px !important;
+    font-size: 15px !important;
+    min-height: 42px !important;
   }
 
   .exchange-toggle {
@@ -3665,12 +3674,16 @@ select {
   }
 
   .exchange-btn {
-    padding: 10px 4px !important;
+    padding: 9px 4px !important;
     font-size: 11px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .quick-leverage {
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 6px !important;
   }
 
   .coin-input-row {
@@ -3685,12 +3698,12 @@ select {
 
   .coin-input-row .btn {
     flex: 0 0 auto !important;
-    min-height: 44px !important;
+    min-height: 42px !important;
   }
 
   .chart-body-box,
   .chart-canvas-container,
   #chart {
-    min-height: 300px !important;
+    min-height: 280px !important;
   }
 }
