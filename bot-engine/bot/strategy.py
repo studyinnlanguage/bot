@@ -45,6 +45,7 @@ class StrategyResult:
     reason: str
     just_crossed: bool = False   # True only on the FRESH candle where cross first happens
     min_sep_pct: float = 0.0
+    is_chop: bool = False        # True when market is in a dead/flat/braided chop zone (bypasses entries & reversals)
 
 
 class EMAQuadStrategy:
@@ -155,54 +156,90 @@ class EMAQuadStrategy:
         is_buy_candidate = ema55_at_bottom and (float(e8) >= float(e13))
         is_sell_candidate = ema55_at_top and (float(e8) <= float(e13))
 
-        # 2. Smart Anti-Chop Box Breakout + EMA55 Direction Filter (Zero Spread Delay on Breakouts)
+        # 2. Strict Anti-Chop Box Filter (Kaufman Efficiency Ratio ER_20 + 24-Candle Box + Braid + EMA55 Slope)
+        # Blocks dead/flat sideways chop for BOTH new entries AND EMA55-REVERSAL exits.
         closed_close = float(closed_candle["close"])
         box_breakout_confirmed = False
         in_chop_box = False
+        is_chop_zone = False
         ema55_slope_pct = 0.0
         braid_crosses = 0
+        er_20 = 1.0
+        box_range_pct = 1.0
 
-        if len(enriched) >= 18 and (is_buy_candidate or is_sell_candidate):
-            recent_box = enriched.iloc[-17:-2]  # 15 closed candles prior to closed_candle
-            box_high = float(recent_box["close"].max())
-            box_low = float(recent_box["close"].min())
-            e55_prev3 = float(enriched.iloc[-5]["ema_55"]) if not pd.isna(enriched.iloc[-5]["ema_55"]) else float(e55)
-            ema55_slope_pct = ((float(e55) - e55_prev3) / e55_prev3 * 100.0) if e55_prev3 else 0.0
+        if len(enriched) >= 27:
+            recent_box = enriched.iloc[-26:-2]  # 24 closed candles prior to closed_candle
+            box_high = float(recent_box["high"].max())
+            box_low = float(recent_box["low"].min())
+            box_range_pct = ((box_high - box_low) / float(e55) * 100.0) if float(e55) else 0.0
 
-            # Count how many times EMA8 and EMA21 crossed back and forth in the recent 15-candle box (braided chop detector)
-            e8_arr = recent_box["ema_8"].astype(float).values
-            e21_arr = recent_box["ema_21"].astype(float).values
+            e55_prev4 = float(enriched.iloc[-6]["ema_55"]) if not pd.isna(enriched.iloc[-6]["ema_55"]) else float(e55)
+            ema55_slope_pct = ((float(e55) - e55_prev4) / e55_prev4 * 100.0) if e55_prev4 else 0.0
+
+            # Kaufman Efficiency Ratio over 20 closed candles (trend vs chop) and 5 closed candles (fresh breakout impulse)
+            closes_21 = enriched["close"].iloc[-22:-1].astype(float).values
+            if len(closes_21) >= 2:
+                net_chg = abs(closes_21[-1] - closes_21[0])
+                sum_chg = float(abs(closes_21[1:] - closes_21[:-1]).sum())
+                er_20 = (net_chg / sum_chg) if sum_chg > 0 else 0.0
+
+            er_3 = 0.0
+            closes_4 = enriched["close"].iloc[-5:-1].astype(float).values
+            if len(closes_4) >= 2:
+                net3 = abs(closes_4[-1] - closes_4[0])
+                sum3 = float(abs(closes_4[1:] - closes_4[:-1]).sum())
+                er_3 = (net3 / sum3) if sum3 > 0 else 0.0
+
+            # Count EMA 8 vs EMA 21 crosses in last 20 closed candles (braided rope detector)
+            recent_20 = enriched.iloc[-22:-2]
+            e8_arr = recent_20["ema_8"].astype(float).values
+            e21_arr = recent_20["ema_21"].astype(float).values
             diff_sign = (e8_arr > e21_arr).astype(int)
             if len(diff_sign) > 1:
                 braid_crosses = int((diff_sign[1:] != diff_sign[:-1]).sum())
 
-            if is_buy_candidate:
-                if closed_close >= box_high and ema55_slope_pct >= 0.0:
-                    box_breakout_confirmed = True
-                elif (braid_crosses >= 2 and closed_close < box_high) or (ema55_slope_pct < -0.015):
-                    in_chop_box = True
-            elif is_sell_candidate:
-                if closed_close <= box_low and ema55_slope_pct <= 0.0:
-                    box_breakout_confirmed = True
-                elif (braid_crosses >= 2 and closed_close > box_low) or (ema55_slope_pct > 0.015):
-                    in_chop_box = True
+            # Genuine chop-box breakout: price decisively clears 24-candle High/Low by >= 0.10% with strong 3-candle impulse (er_3 >= 0.65)
+            strong_buy_break = (closed_close > box_high * 1.001) and (er_3 >= 0.65) and (ema55_slope_pct >= 0.015) and (box_range_pct >= 0.30)
+            strong_sell_break = (closed_close < box_low * 0.999) and (er_3 >= 0.65) and (ema55_slope_pct <= -0.015) and (box_range_pct >= 0.30)
 
-        # Zero spread waiting in live engine (min_spread_pct=0.0). Chop-Box Breakout handles anti-chop directly.
+            is_chop_zone = (
+                ((er_20 < 0.30) and not (strong_buy_break or strong_sell_break))
+                or (braid_crosses >= 2 and not (strong_buy_break or strong_sell_break))
+                or (abs(ema55_slope_pct) < 0.015)
+                or (box_range_pct < 0.30)
+            )
+
+            if is_buy_candidate:
+                if strong_buy_break:
+                    box_breakout_confirmed = True
+                elif (er_20 < 0.30) or (braid_crosses >= 2 and closed_close <= box_high) or (ema55_slope_pct < 0.015) or (box_range_pct < 0.30):
+                    in_chop_box = True
+                elif closed_close > box_high and ema55_slope_pct >= 0.015:
+                    box_breakout_confirmed = True
+            elif is_sell_candidate:
+                if strong_sell_break:
+                    box_breakout_confirmed = True
+                elif (er_20 < 0.30) or (braid_crosses >= 2 and closed_close >= box_low) or (ema55_slope_pct > -0.015) or (box_range_pct < 0.30):
+                    in_chop_box = True
+                elif closed_close < box_low and ema55_slope_pct <= -0.015:
+                    box_breakout_confirmed = True
+
+        # Zero spread waiting in live engine (min_spread_pct=0.0). Strict Chop-Box handles anti-chop directly.
         eff_min_spread = 0.0 if (box_breakout_confirmed and self.min_spread_pct <= 0.15) else self.min_spread_pct
         is_flat_chop = in_chop_box or (eff_min_spread > 0 and sep_pct < eff_min_spread)
 
         if is_flat_chop and (is_buy_candidate or is_sell_candidate):
             signal = Signal.HOLD
             if in_chop_box:
-                reason = f"Chop-Box filter active (braid={braid_crosses}, slope={ema55_slope_pct:+.3f}%, price inside box) -> HOLD"
+                reason = f"Strict Chop-Box active (ER={er_20:.2f}, braid={braid_crosses}, slope={ema55_slope_pct:+.3f}%, box={box_range_pct:.2f}%) -> HOLD"
             else:
                 reason = f"Flat market chop (EMA spread {sep_pct:.3f}% < {eff_min_spread:.3f}% required) -> HOLD"
         elif is_buy_candidate:
             signal = Signal.BUY
-            reason = f"EMA55 crossed below ALL lines & 8>=13>=21 (spread={sep_pct:.2f}%, slope={ema55_slope_pct:+.3f}%) -> BUY (LONG)"
+            reason = f"EMA8/13 crossed above EMA55 (ER={er_20:.2f}, slope={ema55_slope_pct:+.3f}%) -> BUY (LONG)"
         elif is_sell_candidate:
             signal = Signal.SELL
-            reason = f"EMA55 crossed above ALL lines & 8<=13<=21 (spread={sep_pct:.2f}%, slope={ema55_slope_pct:+.3f}%) -> SELL (SHORT)"
+            reason = f"EMA8/13 crossed below EMA55 (ER={er_20:.2f}, slope={ema55_slope_pct:+.3f}%) -> SELL (SHORT)"
         else:
             signal = Signal.HOLD
             reason = "EMA55 tangled / inside lines (no full cross) -> HOLD"
@@ -288,6 +325,7 @@ class EMAQuadStrategy:
             reason=reason,
             just_crossed=just_crossed,
             min_sep_pct=float(sep_pct),
+            is_chop=bool(is_chop_zone or in_chop_box),
         )
 
     def mark_trade_entered(self):

@@ -1493,8 +1493,11 @@ class SymbolWorker(threading.Thread):
                     return (False, True,
                             f"🎯 TRAILING TP HIT (+150% ROE Target, price {mark:.4f} vs TP {self.tp_price:.4f}, PnL={price_pnl_pct:+.2f}%, Live ROE={cur_roe:+.1f}%)")
 
-        # ---------- 4) EMA-REVERSAL / FLIP CHECK (Auto-Reversal Active) ----------
+        # ---------- 4) EMA-REVERSAL / FLIP CHECK (Bypassed in Chop Zone!) ----------
         if not self.ema_reversal_tp_fired and result is not None and self.entry_signal is not None:
+            if getattr(result, "is_chop", False):
+                # Bypass EMA55-REVERSAL when market is in a chop/sideways zone so fake flips never cut trades early
+                return (False, False, "")
             cur_sig = result.signal
             if side == "LONG" and self.entry_signal == Signal.BUY and cur_sig == Signal.SELL:
                 self.ema_reversal_tp_fired = True  # one-shot
